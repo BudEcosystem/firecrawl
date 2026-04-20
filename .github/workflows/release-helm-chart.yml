@@ -1,0 +1,101 @@
+name: Release Helm Chart
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - examples/kubernetes/firecrawl-helm/Chart.yaml
+      - examples/kubernetes/firecrawl-helm/**
+      - .github/workflows/release-helm-chart.yml
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Override chart version (optional). Leave empty to use Chart.yaml."
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  release:
+    name: Package and Push Chart to GHCR
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    defaults:
+      run:
+        working-directory: ./examples/kubernetes/firecrawl-helm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.15.4
+
+      - name: Lowercase Repo Owner
+        run: echo "REPO_OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+        env:
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+
+      - name: Resolve chart version
+        id: chart
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then
+            VERSION="${{ inputs.version }}"
+          else
+            VERSION=$(awk '/^version:/ {print $2}' Chart.yaml)
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Chart version: ${VERSION}"
+
+      - name: Check if chart version already published
+        id: check
+        run: |
+          if helm show chart oci://ghcr.io/${REPO_OWNER}/charts/firecrawl \
+            --version "${{ steps.chart.outputs.version }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Chart version ${{ steps.chart.outputs.version }} already published; skipping."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Lint chart
+        if: steps.check.outputs.exists != 'true'
+        run: helm lint .
+
+      - name: Package chart
+        if: steps.check.outputs.exists != 'true'
+        run: helm package . --destination /tmp/helm-packages
+
+      - name: Login to GHCR
+        if: steps.check.outputs.exists != 'true'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Push chart to GHCR
+        if: steps.check.outputs.exists != 'true'
+        run: |
+          helm push /tmp/helm-packages/firecrawl-${{ steps.chart.outputs.version }}.tgz \
+            oci://ghcr.io/${REPO_OWNER}/charts
+
+      - name: Summary
+        if: steps.check.outputs.exists != 'true'
+        run: |
+          {
+            echo "### Helm chart published"
+            echo ""
+            echo "Pulled with:"
+            echo ""
+            echo '```bash'
+            echo "helm pull oci://ghcr.io/${REPO_OWNER}/charts/firecrawl --version ${{ steps.chart.outputs.version }}"
+            echo '```'
+            echo ""
+            echo "Installed with:"
+            echo ""
+            echo '```bash'
+            echo "helm upgrade --install firecrawl oci://ghcr.io/${REPO_OWNER}/charts/firecrawl \\"
+            echo "  --version ${{ steps.chart.outputs.version }} \\"
+            echo "  -n firecrawl --create-namespace"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
