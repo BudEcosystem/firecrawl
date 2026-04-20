@@ -21,7 +21,7 @@ permissions:
 jobs:
   release:
     name: Package and Push Chart to GHCR
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: ./examples/kubernetes/firecrawl-helm
