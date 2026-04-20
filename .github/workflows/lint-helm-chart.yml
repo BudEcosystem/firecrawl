@@ -1,0 +1,45 @@
+name: Lint Helm Chart
+
+on:
+  pull_request:
+    paths:
+      - examples/kubernetes/firecrawl-helm/**
+      - .github/workflows/lint-helm-chart.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint and Template
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    defaults:
+      run:
+        working-directory: ./examples/kubernetes/firecrawl-helm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.15.4
+
+      - name: Helm lint (base values)
+        run: helm lint . -f values.yaml
+
+      - name: Helm template (base values)
+        run: helm template firecrawl . -f values.yaml -n firecrawl > /dev/null
+
+      - name: Helm lint (prod overlay)
+        run: |
+          if [ -f overlays/prod/values.yaml ]; then
+            helm lint . -f values.yaml -f overlays/prod/values.yaml
+          fi
+
+      - name: Helm template (prod overlay)
+        run: |
+          if [ -f overlays/prod/values.yaml ]; then
+            helm template firecrawl . -f values.yaml -f overlays/prod/values.yaml -n firecrawl > /dev/null
+          fi

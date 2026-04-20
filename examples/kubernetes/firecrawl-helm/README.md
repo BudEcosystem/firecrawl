@@ -90,21 +90,34 @@ docker buildx build --platform linux/amd64,linux/arm64 --push \
   ../../../apps/nuq-postgres
 ```
 
-## Package and Push Helm Chart (OCI)
+## Install from GHCR (Public OCI Registry)
+
+The chart is published to GitHub Container Registry as an OCI artifact by the
+`Release Helm Chart` workflow on every merge to `main` that bumps
+`Chart.yaml`'s `version`.
+
+Install directly (no `helm repo add` needed — Helm 3.8+ supports OCI natively):
+
+```bash
+helm upgrade --install firecrawl oci://ghcr.io/budecosystem/charts/firecrawl \
+  --version 0.2.0 \
+  -n firecrawl --create-namespace
+```
+
+Pull and inspect the chart locally:
+
+```bash
+helm pull oci://ghcr.io/budecosystem/charts/firecrawl --version 0.2.0
+helm show values oci://ghcr.io/budecosystem/charts/firecrawl --version 0.2.0
+```
+
+## Package and Push Helm Chart (Manual)
+
+For ad-hoc publishing to another OCI registry:
 
 ```bash
 HELM_NO_PLUGINS=1 helm package . --destination /tmp/helm-packages
 HELM_NO_PLUGINS=1 helm push /tmp/helm-packages/firecrawl-0.2.0.tgz oci://registry-1.docker.io/winkkgmbh
-```
-
-Install from OCI:
-
-```bash
-HELM_NO_PLUGINS=1 helm upgrade --install firecrawl oci://registry-1.docker.io/winkkgmbh/firecrawl \
-  --version 0.2.0 \
-  -n firecrawl --create-namespace \
-  -f values.yaml \
-  -f overlays/prod/values.yaml
 ```
 
 ## Test
